@@ -1,0 +1,6 @@
+{
+  "name": "node-nolock",
+  "scripts": {
+    "build": "tsc"
+  }
+}

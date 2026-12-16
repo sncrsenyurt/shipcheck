@@ -1,0 +1,7 @@
+{
+  "name": "node-pm-field",
+  "packageManager": "pnpm@9.15.0",
+  "scripts": {
+    "type:check": "tsc --noEmit"
+  }
+}

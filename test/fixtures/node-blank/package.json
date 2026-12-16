@@ -1,0 +1,7 @@
+{
+  "name": "node-blank",
+  "scripts": {
+    "build": "tsc",
+    "test": "   "
+  }
+}

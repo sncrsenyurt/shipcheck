@@ -1,0 +1,6 @@
+{
+  "name": "node-pnpm",
+  "scripts": {
+    "test": "vitest"
+  }
+}

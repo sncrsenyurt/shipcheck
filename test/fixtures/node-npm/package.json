@@ -1,0 +1,9 @@
+{
+  "name": "node-npm",
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  }
+}

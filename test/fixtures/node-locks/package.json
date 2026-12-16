@@ -1,0 +1,6 @@
+{
+  "name": "node-locks",
+  "scripts": {
+    "test": "node --test"
+  }
+}

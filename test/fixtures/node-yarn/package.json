@@ -1,0 +1,7 @@
+{
+  "name": "node-yarn",
+  "scripts": {
+    "build": "tsc",
+    "type-check": "tsc --noEmit"
+  }
+}

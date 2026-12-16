@@ -1,0 +1,7 @@
+[project]
+name = "uvdemo"
+version = "0.0.1"
+dependencies = ["pyright"]
+
+[tool.uv]
+package = false
