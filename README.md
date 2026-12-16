@@ -34,7 +34,7 @@ There is a skill at `skills/shipcheck/SKILL.md` and a composite action in `actio
 
 ## a project that passes
 
-`examples/ready` has a passing test, a clean audit, and a readme and license. I ran `node dist/cli.js examples/ready` and got exit 0.
+`examples/ready` has a passing test, `tsc --noEmit` on a small TypeScript file, a clean audit, and a readme and license. I ran `node dist/cli.js examples/ready` and got exit 0.
 
 ```
 path: /workspace/examples/ready
@@ -42,11 +42,11 @@ project: node
 package manager: npm
 
 check       status  time     detail
-build       pass    120ms
+build       pass    118ms
 test        pass    170ms
-lint        pass    117ms
-typecheck   pass    113ms
-audit       pass    253ms
+lint        pass    113ms
+typecheck   pass    166ms
+audit       pass    353ms
 secrets     pass    8ms
 repo        pass    0ms
 
@@ -55,7 +55,7 @@ ready
 
 ## a project that is not ready
 
-`examples/broken` has a failing test, a syntax error, minimist 0.0.8, and a placeholder token in `config.js`. I ran `node dist/cli.js examples/broken` and got exit 2.
+`examples/broken` has a failing test, a TypeScript error (`const label: string = 3`), minimist 0.0.8, and a placeholder token in `config.js`. Typecheck is `tsc --noEmit`. I ran `node dist/cli.js examples/broken` and got exit 2.
 
 ```
 path: /workspace/examples/broken
@@ -63,12 +63,12 @@ project: node
 package manager: npm
 
 check       status  time     detail
-build       pass    120ms
-test        fail    177ms    exit 1
-lint        pass    116ms
-typecheck   fail    115ms    exit 1
-audit       fail    385ms    1 critical
-secrets     fail    9ms      1 finding
+build       pass    132ms
+test        fail    181ms    exit 1
+lint        pass    134ms
+typecheck   fail    187ms    exit 1
+audit       fail    472ms    1 critical
+secrets     fail    8ms      1 finding
 repo        pass    0ms
 
 not ready
@@ -76,46 +76,16 @@ not ready
 test
   command: npm test
   hint: a test failed. run the test command and fix the failing case.
-    location: '/workspace/examples/broken/test/fail.test.js:4:1'
-    failureType: 'testCodeFailure'
-    error: '2 == 3'
-    code: 'ERR_ASSERTION'
-    name: 'AssertionError'
-    expected: 3
-    actual: 2
-    operator: '=='
-    stack: |-
-      TestContext.<anonymous> (/workspace/examples/broken/test/fail.test.js:5:10)
-      Test.runInAsyncScope (node:async_hooks:214:14)
-      Test.run (node:internal/test_runner/test:1047:25)
-      Test.start (node:internal/test_runner/test:944:17)
-      startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
-    ...
-  1..1
-  # tests 1
-  # suites 0
-  # pass 0
-  # fail 1
-  # cancelled 0
-  # skipped 0
-  # todo 0
-  # duration_ms 51.591601
+  not ok 1 - adds
+  location: '/workspace/examples/broken/test/fail.test.js:4:1'
+  error: '2 == 3'
+  expected: 3
+  actual: 2
 
 typecheck
   command: npm run typecheck
   hint: the typecheck failed. run the command and fix the reported errors.
-  > broken-example@0.0.0 typecheck
-  > node --check src/app.js
-
-  /workspace/examples/broken/src/app.js:2
-
-
-
-  SyntaxError: Unexpected end of input
-      at wrapSafe (node:internal/modules/cjs/loader:1713:18)
-      at checkSyntax (node:internal/main/check_syntax:78:3)
-
-  Node.js v22.24.0
+  src/app.ts(1,7): error TS2322: Type 'number' is not assignable to type 'string'.
 
 audit
   command: npm audit --json
