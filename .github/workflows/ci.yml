@@ -1,0 +1,47 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: ready example
+        run: node dist/cli.js examples/ready --html ready.html
+      - name: broken example
+        run: |
+          set +e
+          node dist/cli.js examples/broken --html broken.html
+          code=$?
+          if [ "$code" -ne 2 ]; then
+            echo "expected exit 2, got $code"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shipcheck-reports
+          path: |
+            ready.html
+            broken.html
+
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: ./
+        with:
+          path: examples/ready
+          html: ready-action.html
