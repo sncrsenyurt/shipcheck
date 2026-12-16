@@ -6,9 +6,12 @@
     "build": "node -e \"console.log('built')\"",
     "test": "node --test test/fail.test.js",
     "lint": "node -e \"console.log('lint clean')\"",
-    "typecheck": "node --check src/app.js"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "minimist": "0.0.8"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
   }
 }
