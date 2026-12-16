@@ -2,6 +2,7 @@ import type { CommandCheck, Project } from "./detect.js";
 import { runCommand } from "./exec.js";
 import { hintFor } from "./hints.js";
 import { skipped, type CheckResult } from "./result.js";
+import { maskText } from "./secrets.js";
 
 const SCRIPT_CHECKS: CommandCheck[] = ["build", "test", "lint", "typecheck"];
 
@@ -18,6 +19,7 @@ export async function runScriptCheck(project: Project, check: CommandCheck, time
   if (!found) return skipped(check, `no ${check} command`);
 
   const ran = await runCommand(found.command, project.root, timeoutMs);
+  const excerpt = maskText(ran.excerpt);
   if (ran.timedOut) {
     return {
       check,
@@ -25,7 +27,7 @@ export async function runScriptCheck(project: Project, check: CommandCheck, time
       durationMs: ran.durationMs,
       exitCode: ran.exitCode,
       command: found.command,
-      excerpt: ran.excerpt,
+      excerpt,
       hint: hintFor(check, true),
       detail: "timed out",
     };
@@ -37,7 +39,7 @@ export async function runScriptCheck(project: Project, check: CommandCheck, time
       durationMs: ran.durationMs,
       exitCode: 0,
       command: found.command,
-      excerpt: ran.excerpt,
+      excerpt,
       hint: null,
       detail: "",
     };
@@ -49,7 +51,7 @@ export async function runScriptCheck(project: Project, check: CommandCheck, time
     durationMs: ran.durationMs,
     exitCode,
     command: found.command,
-    excerpt: ran.excerpt,
+    excerpt,
     hint: hintFor(check, false),
     detail: exitCode === null ? "could not run" : `exit ${exitCode}`,
   };
