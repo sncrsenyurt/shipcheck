@@ -6,18 +6,18 @@ export function hintFor(check: CheckName, timedOut: boolean): string {
   }
   switch (check) {
     case "build":
-      return "the build failed. run the command in this folder and fix the first error.";
+      return "the build failed. fix the first error in the output below, then build again.";
     case "test":
-      return "a test failed. run the test command and fix the failing case.";
+      return "a test failed. fix the failing case in the output below, then run the tests again.";
     case "lint":
-      return "the linter reported problems. run the lint command and fix the first ones.";
+      return "lint reported problems. fix the lines in the output below, then run lint again.";
     case "typecheck":
-      return "the typecheck failed. run the command and fix the reported errors.";
+      return "the typecheck failed. fix the errors in the output below, then run it again.";
     case "audit":
-      return "dependencies have advisories at or above the threshold. upgrade the packages named above.";
+      return "a dependency has an advisory at or above the threshold. upgrade or replace the packages listed below.";
     case "secrets":
-      return "a credential-like string is in the tree. remove it or load it from the environment.";
+      return "a token or key was found in the files. remove it from the file and load it from the environment instead.";
     case "repo":
-      return "a release file is missing. add the file named above.";
+      return "a readme or license is missing. add the missing file listed below.";
   }
 }
