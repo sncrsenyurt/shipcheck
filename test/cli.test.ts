@@ -1,12 +1,14 @@
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { run } from "../src/cli.js";
 import { fixture } from "./paths.js";
 
-function capture(argv: string[]) {
+async function capture(argv: string[]) {
   let out = "";
   let err = "";
-  const code = run(argv, {
+  const code = await run(argv, {
     stdout(text) {
       out += text;
     },
@@ -18,8 +20,8 @@ function capture(argv: string[]) {
 }
 
 describe("run", () => {
-  it("prints help and ignores the path", () => {
-    const result = capture(["--help", "missing"]);
+  it("prints help and ignores the path", async () => {
+    const result = await capture(["--help", "missing"]);
     expect(result.code).toBe(0);
     expect(result.err).toBe("");
     expect(result.out).toContain("--html");
@@ -28,63 +30,64 @@ describe("run", () => {
     expect(result.out).toContain("--config");
   });
 
-  it("prints the version", () => {
-    const result = capture(["--version"]);
+  it("prints the version", async () => {
+    const result = await capture(["--version"]);
     expect(result.code).toBe(0);
     expect(result.out).toBe("0.1.0\n");
   });
 
-  it("exits 1 on an unknown flag", () => {
-    const result = capture(["--dry-run"]);
+  it("exits 1 on an unknown flag", async () => {
+    const result = await capture(["--dry-run"]);
     expect(result.code).toBe(1);
     expect(result.out).toBe("");
     expect(result.err).toBe("shipcheck: unknown flag: --dry-run\n");
   });
 
-  it("exits 1 when the path is missing or not a directory", () => {
-    const missing = capture([fixture("no-such")]);
-    const file = capture([path.join(fixture("unknown"), "notes.txt")]);
+  it("exits 1 when the path is missing or not a directory", async () => {
+    const missing = await capture([fixture("no-such")]);
+    const file = await capture([path.join(fixture("unknown"), "notes.txt")]);
     expect(missing.code).toBe(1);
     expect(missing.err).toContain("path not found");
     expect(file.code).toBe(1);
     expect(file.err).toContain("not a directory");
   });
 
-  it("exits 1 when --config does not point at a file", () => {
-    const result = capture([fixture("node-npm"), "--config", "missing-config.json"]);
+  it("exits 1 when --config does not point at a file", async () => {
+    const result = await capture([fixture("node-npm"), "--config", "missing-config.json"]);
     expect(result.code).toBe(1);
     expect(result.err).toBe("shipcheck: config not found: missing-config.json\n");
   });
 
-  it("lists checks for a node project without running them", () => {
-    const result = capture([fixture("node-npm"), "--since", "HEAD", "--html", "out.html"]);
+  it("prints a table and exits 0 when the selected checks pass", async () => {
+    const result = await capture([fixture("run-ok"), "--only", "build"]);
     expect(result.code).toBe(0);
     expect(result.out).toContain("project: node");
-    expect(result.out).toContain("package manager: npm");
-    expect(result.out).toContain("build      npm run build");
-    expect(result.out).toContain("since: HEAD");
-    expect(result.out).toContain("html: out.html");
-    expect(result.out).toContain("would run:\n  build\n  test\n  lint\n  typecheck\n  audit\n  secrets\n  repo\n");
-    expect(result.out).not.toContain("running");
+    expect(result.out).toContain("build       pass");
+    expect(result.out).toContain("\nready\n");
   });
 
-  it("prints json for an unknown project", () => {
-    const result = capture(["--json", fixture("unknown")]);
-    expect(result.code).toBe(0);
+  it("exits 2 and records the failing command as json", async () => {
+    const result = await capture([fixture("run-fail"), "--only", "test", "--json"]);
+    expect(result.code).toBe(2);
     const body = JSON.parse(result.out);
-    expect(body.project.kind).toBe("unknown");
-    expect(body.project.detail).toContain("no package.json");
-    expect(body.run).toEqual(["secrets", "repo"]);
-    expect(body.options.json).toBeUndefined();
+    expect(body.verdict).toBe("not ready");
+    expect(body.exitCode).toBe(2);
+    const test = body.checks.find((item: { check: string }) => item.check === "test");
+    expect(test.status).toBe("fail");
+    expect(test.command).toBe("npm test");
+    expect(test.hint).toContain("test");
+    expect(test.excerpt).toContain("expected 1 got 0");
   });
 
-  it("records a config file that exists and applies --only", () => {
-    const config = path.join(fixture("unknown"), "notes.txt");
-    const result = capture([fixture("go-lint"), "--config", config, "--only", "lint,audit", "--json"]);
-    expect(result.code).toBe(0);
-    const body = JSON.parse(result.out);
-    expect(body.options.config).toBe(config);
-    expect(body.run).toEqual(["lint", "audit"]);
-    expect(body.project.commands).toContainEqual({ check: "lint", command: "golangci-lint run" });
+  it("writes the html report next to the console table", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "shipcheck-html-"));
+    const html = path.join(dir, "nested", "report.html");
+    const result = await capture([fixture("unknown"), "--only", "repo", "--html", html]);
+    expect(result.code).toBe(2);
+    expect(result.out).toContain("not ready");
+    const page = readFileSync(html, "utf8");
+    expect(page).toContain("<style>");
+    expect(page).toContain("missing README");
+    expect(page).not.toContain("https://");
   });
 });

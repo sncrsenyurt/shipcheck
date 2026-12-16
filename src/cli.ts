@@ -1,28 +1,28 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { parseArgs, type CliArgs } from "./args.js";
-import { detectProject, type Project } from "./detect.js";
-import { planChecks, type Plan } from "./plan.js";
+import { parseArgs } from "./args.js";
+import { formatHtml, formatJson, formatText } from "./format.js";
+import { runProject } from "./run-all.js";
 
 const HELP = `shipcheck [path]
 
-List the release checks for a project. Nothing is run yet.
+Run the release checks and say whether the project is ready.
 
   path               folder to look at (default .)
-  --json             print json
-  --html <file>      html report path, recorded only
+  --json             print a json record
+  --html <file>      write an html report
   --only <a,b>       checks to keep
   --skip <a,b>       checks to leave out
-  --since <ref>      git ref, recorded only
-  --config <file>    config path, recorded only
+  --since <ref>      limit the secret scan to changes since ref
+  --config <file>    config file (default: shipcheck.config.json when present)
   --help             show this
   --version          print the version
 
 checks: build, test, lint, typecheck, audit, secrets, repo
 
-a bad command exits 1. a listing exits 0.
+exit 0 is ready, including ready with warnings. exit 2 is not ready. exit 1 is a bad command.
 `;
 
 export type Io = {
@@ -46,7 +46,7 @@ export function version(): string {
   return pkg.version;
 }
 
-export function run(argv: string[], io: Io = consoleIo): number {
+export async function run(argv: string[], io: Io = consoleIo): Promise<number> {
   const parsed = parseArgs(argv);
   if (!parsed.ok) {
     io.stderr(`shipcheck: ${parsed.error}\n`);
@@ -78,66 +78,30 @@ export function run(argv: string[], io: Io = consoleIo): number {
     }
   }
 
-  const project = detectProject(root);
-  const plan = planChecks(project, args.only, args.skip);
-  io.stdout(args.json ? formatJson(project, plan, args) : formatText(project, plan, args));
-  return 0;
-}
+  const ran = await runProject(root, {
+    only: args.only,
+    skip: args.skip,
+    since: args.since,
+    config: args.config ? path.resolve(args.config) : undefined,
+  });
+  if (!ran.ok) {
+    io.stderr(`shipcheck: ${ran.error}\n`);
+    return 1;
+  }
 
-function formatText(project: Project, plan: Plan, args: CliArgs): string {
-  const lines: string[] = [];
-  lines.push(`path: ${project.root}`);
-  lines.push(`project: ${project.kind}`);
-  lines.push(`package manager: ${project.packageManager ?? "unknown"}`);
-  if (project.detail) lines.push(project.detail);
-  if (args.since) lines.push(`since: ${args.since}`);
-  if (args.config) lines.push(`config: ${args.config}`);
-  if (args.html) lines.push(`html: ${args.html}`);
-  lines.push("");
-  lines.push("commands:");
-  if (project.commands.length === 0) {
-    lines.push("  none");
-  } else {
-    for (const item of project.commands) {
-      lines.push(`  ${item.check.padEnd(10)} ${item.command}`);
+  if (args.html) {
+    const file = path.resolve(args.html);
+    try {
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, formatHtml(ran.report));
+    } catch {
+      io.stderr(`shipcheck: could not write ${args.html}\n`);
+      return 1;
     }
   }
-  lines.push("");
-  lines.push("would run:");
-  if (plan.run.length === 0) lines.push("  none");
-  else {
-    for (const check of plan.run) lines.push(`  ${check}`);
-  }
-  lines.push("");
-  lines.push("would skip:");
-  if (plan.skip.length === 0) lines.push("  none");
-  else {
-    for (const item of plan.skip) lines.push(`  ${item.check.padEnd(10)} ${item.reason}`);
-  }
-  lines.push("");
-  return lines.join("\n");
-}
 
-function formatJson(project: Project, plan: Plan, args: CliArgs): string {
-  const body = {
-    path: project.root,
-    project: {
-      kind: project.kind,
-      packageManager: project.packageManager,
-      detail: project.detail,
-      commands: project.commands,
-    },
-    options: {
-      html: args.html ?? null,
-      since: args.since ?? null,
-      config: args.config ?? null,
-      only: args.only ?? null,
-      skip: args.skip ?? null,
-    },
-    run: plan.run,
-    skip: plan.skip,
-  };
-  return `${JSON.stringify(body, null, 2)}\n`;
+  io.stdout(args.json ? formatJson(ran.report) : formatText(ran.report));
+  return ran.report.code;
 }
 
 function invokedDirectly(): boolean {
@@ -147,5 +111,7 @@ function invokedDirectly(): boolean {
 }
 
 if (invokedDirectly()) {
-  process.exit(run(process.argv.slice(2)));
+  run(process.argv.slice(2)).then((code) => {
+    process.exit(code);
+  });
 }
