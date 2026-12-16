@@ -1,9 +1,10 @@
+import path from "node:path";
 import type { ShipReport } from "./run-all.js";
 import type { CheckResult } from "./result.js";
 
 export function formatText(report: ShipReport): string {
   const lines: string[] = [];
-  lines.push(`path: ${report.project.root}`);
+  lines.push(`path: ${shownRoot(report.project.root)}`);
   lines.push(`project: ${report.project.kind}`);
   lines.push(`package manager: ${report.project.packageManager ?? "unknown"}`);
   if (report.project.detail) lines.push(report.project.detail);
@@ -23,7 +24,7 @@ export function formatText(report: ShipReport): string {
     if (result.command) lines.push(`  command: ${result.command}`);
     if (result.hint) lines.push(`  hint: ${result.hint}`);
     if (result.excerpt) {
-      for (const line of result.excerpt.split("\n")) lines.push(`  ${line}`);
+      for (const line of shortenPaths(result.excerpt, report.project.root).split("\n")) lines.push(`  ${line}`);
     }
   }
   lines.push("");
@@ -67,7 +68,7 @@ export function formatHtml(report: ShipReport): string {
     .map((result) => {
       const command = result.command ? `<p>command: ${esc(result.command)}</p>` : "";
       const hint = result.hint ? `<p>${esc(result.hint)}</p>` : "";
-      const excerpt = result.excerpt ? `<pre>${esc(result.excerpt)}</pre>` : "";
+      const excerpt = result.excerpt ? `<pre>${esc(shortenPaths(result.excerpt, report.project.root))}</pre>` : "";
       return `<section><h2>${esc(result.check)}</h2>${command}${hint}${excerpt}</section>`;
     })
     .join("\n");
@@ -97,7 +98,7 @@ pre { white-space: pre-wrap; font: 13px/1.4 ui-monospace, monospace; margin: 8px
 </head>
 <body>
 <h1>shipcheck</h1>
-<p class="meta">${esc(report.project.root)} · ${esc(report.project.kind)} · ${esc(report.project.packageManager ?? "unknown")}</p>
+<p class="meta">${esc(shownRoot(report.project.root))} · ${esc(report.project.kind)} · ${esc(report.project.packageManager ?? "unknown")}</p>
 <p class="verdict ${tone}">${esc(report.verdict)}</p>
 <table>
 <thead><tr><th>check</th><th>status</th><th>time</th><th>detail</th></tr></thead>
@@ -109,6 +110,18 @@ ${notes}
 </body>
 </html>
 `;
+}
+
+function shownRoot(root: string): string {
+  const relative = path.relative(process.cwd(), root);
+  if (relative.startsWith("..") || path.isAbsolute(relative)) return root;
+  return relative === "" ? "." : relative;
+}
+
+function shortenPaths(text: string, root: string): string {
+  const shown = shownRoot(root);
+  if (shown === root) return text;
+  return text.split(root + path.sep).join(shown === "." ? "" : shown + path.sep);
 }
 
 function esc(value: string): string {
