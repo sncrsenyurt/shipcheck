@@ -5,10 +5,11 @@ export type CommandRun = {
   exitCode: number | null;
   timedOut: boolean;
   durationMs: number;
+  output: string;
   excerpt: string;
 };
 
-const OUTPUT_CAP = 80_000;
+const OUTPUT_CAP = 2_000_000;
 
 export function runCommand(command: string, cwd: string, timeoutMs: number): Promise<CommandRun> {
   return new Promise((resolve) => {
@@ -45,12 +46,14 @@ export function runCommand(command: string, cwd: string, timeoutMs: number): Pro
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      const cleaned = output.replace(/\u001b\[[0-9;]*m/g, "").replace(/\r\n/g, "\n");
       resolve({
         command,
         exitCode,
         timedOut: killed,
         durationMs: Date.now() - started,
-        excerpt: tail(output),
+        output: cleaned,
+        excerpt: tail(cleaned),
       });
     };
 
@@ -73,7 +76,7 @@ function killTree(pid: number | undefined) {
 }
 
 function tail(raw: string): string {
-  const text = raw.replace(/\u001b\[[0-9;]*m/g, "").replace(/\r\n/g, "\n").trim();
+  const text = raw.trim();
   if (!text) return "";
   const lines = text.split("\n").slice(-12);
   let excerpt = lines.join("\n");
