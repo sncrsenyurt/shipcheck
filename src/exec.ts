@@ -53,7 +53,7 @@ export function runCommand(command: string, cwd: string, timeoutMs: number): Pro
         timedOut: killed,
         durationMs: Date.now() - started,
         output: cleaned,
-        excerpt: tail(cleaned),
+        excerpt: usefulExcerpt(cleaned),
       });
     };
 
@@ -75,11 +75,54 @@ function killTree(pid: number | undefined) {
   }
 }
 
-function tail(raw: string): string {
-  const text = raw.trim();
+export function usefulExcerpt(raw: string): string {
+  const text = raw.replace(/\u001b\[[0-9;]*m/g, "").replace(/\r\n/g, "\n").trim();
   if (!text) return "";
-  const lines = text.split("\n").slice(-24);
-  let excerpt = lines.join("\n");
-  if (excerpt.length > 1200) excerpt = excerpt.slice(-1200);
+  const kept: string[] = [];
+  for (const line of text.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed || noise(trimmed)) continue;
+    kept.push(trimmed);
+  }
+  const signal = kept.filter(signalLine);
+  const chosen = signal.length > 0 ? signal : kept;
+  let excerpt = chosen.slice(0, 6).join("\n");
+  if (excerpt.length > 500) excerpt = excerpt.slice(0, 500);
   return excerpt;
+}
+
+function noise(line: string): boolean {
+  if (line.startsWith("TAP version")) return true;
+  if (line.startsWith("#")) return true;
+  if (line.startsWith("at ")) return true;
+  if (line.startsWith("Node.js v")) return true;
+  if (line === "..." || line === "---") return true;
+  if (/^\d+\.\.\d+$/.test(line)) return true;
+  if (line.startsWith("duration_ms")) return true;
+  if (line.startsWith("type:")) return true;
+  if (line.startsWith("failureType:")) return true;
+  if (line.startsWith("code:")) return true;
+  if (line.startsWith("name:")) return true;
+  if (line.startsWith("operator:")) return true;
+  if (line.startsWith("stack:")) return true;
+  if (line.startsWith("Test.") || line.startsWith("TestContext.") || line.startsWith("startSubtest")) return true;
+  if (/^> \S+@\S+/.test(line)) return true;
+  if (/^> (node|tsc|npm|npx)\b/.test(line)) return true;
+  if (/^~+$/.test(line) || /^\^+$/.test(line)) return true;
+  if (/^\d+ \|/.test(line)) return true;
+  if (/^\d+ /.test(line) && !line.includes("error")) return true;
+  return false;
+}
+
+function signalLine(line: string): boolean {
+  if (/error TS\d+/.test(line)) return true;
+  if (/^Found \d+ error/.test(line)) return true;
+  if (/SyntaxError/.test(line)) return true;
+  if (/^not ok\b/.test(line)) return true;
+  if (/^error:/i.test(line)) return true;
+  if (/^expected:/i.test(line)) return true;
+  if (/^actual:/i.test(line)) return true;
+  if (/^location:/i.test(line)) return true;
+  if (/:\d+:\d+/.test(line)) return true;
+  return false;
 }
