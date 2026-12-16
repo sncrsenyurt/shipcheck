@@ -1,25 +1,133 @@
 # shipcheck
 
-I am writing a command that checks whether a project is ready to release: build, tests, type check, lint, dependency audit, secret scan, and a few repo checks. It should end with ready, ready with warnings, or not ready.
+I run this before a release. It runs the build, tests, typecheck, and lint, then a dependency audit, a secret scan, and a check for a readme and a license. It ends with ready, ready with warnings, or not ready.
 
-So far it only looks at a directory and lists the checks it would run. It does not run them.
-
-Point it at a folder, or leave the path off to use the current directory.
-
-Node starts at `package.json`. The lockfile picks npm, pnpm, or yarn. More than one lockfile means pnpm, then yarn, then npm, unless `packageManager` is set. No lockfile means I assume npm and say so. I look for scripts named build, test, lint, and typecheck (`type-check` and `type:check` count).
-
-Python starts at `pyproject.toml` or `requirements.txt`. uv, then poetry, then pip. Build comes from a build backend, test from pytest, lint from ruff or flake8, typecheck from mypy or pyright.
-
-Go starts at `go.mod`. I list `go build` and `go test`. Lint only if a golangci config is in the folder.
-
-If none of those files are there, the project is unknown. If several match, I keep Node, then Python, then Go, and I name the other files.
-
-Checks are build, test, lint, typecheck, audit, secrets, and repo. The first four show up only with a command. Audit needs a package manager. Secrets and repo always show up. `--only` and `--skip` take a comma-separated list.
-
-`--json` prints the same listing as json. `--html`, `--since`, and `--config` are printed back. I do not write a report, walk the git history, or load the config. A missing config path exits 1, and so does an unknown flag or an unknown check name. A listing exits 0. Exit 2, for not ready, comes later.
+Exit 0 is ready, and ready with warnings stays on exit 0. Exit 2 is not ready. Exit 1 means the command itself was wrong.
 
 ```
 shipcheck [path] [--json] [--html file] [--only a,b] [--skip a,b] [--since ref] [--config file]
 ```
 
-`npm test` runs the tests. `npm run build` writes `dist/cli.js`.
+Node, Python, and Go come from the project files. The lockfile picks npm, pnpm, or yarn. A `packageManager` field wins. No lockfile means I assume npm. Python audit uses `pip-audit` and Go uses `govulncheck`. If that tool is not installed, the audit is skipped. The secret scan reads tracked files and uncommitted changes, prints the file and line, and masks the value. `--since <ref>` limits that scan to changes since the ref.
+
+`shipcheck.config.json` in the project, or `--config`, chooses checks, marks some as warnings, and sets timeouts and the audit threshold.
+
+```json
+{
+  "only": ["build", "test", "audit"],
+  "warn": ["lint"],
+  "timeoutSec": 120,
+  "audit": { "failOn": "high" }
+}
+```
+
+From this checkout I install, test, build, and point the command at a folder. The npm package name is `ship-check`. The command is `shipcheck`. I have not published it.
+
+```
+npm install
+npm test
+npm run build
+node dist/cli.js examples/ready
+```
+
+There is a skill at `skills/shipcheck/SKILL.md` and a composite action in `action.yml`.
+
+## a project that passes
+
+`examples/ready` has a passing test, a clean audit, and a readme and license. I ran `node dist/cli.js examples/ready` and got exit 0.
+
+```
+path: /workspace/examples/ready
+project: node
+package manager: npm
+
+check       status  time     detail
+build       pass    120ms
+test        pass    170ms
+lint        pass    117ms
+typecheck   pass    113ms
+audit       pass    253ms
+secrets     pass    8ms
+repo        pass    0ms
+
+ready
+```
+
+## a project that is not ready
+
+`examples/broken` has a failing test, a syntax error, minimist 0.0.8, and a placeholder token in `config.js`. I ran `node dist/cli.js examples/broken` and got exit 2.
+
+```
+path: /workspace/examples/broken
+project: node
+package manager: npm
+
+check       status  time     detail
+build       pass    120ms
+test        fail    177ms    exit 1
+lint        pass    116ms
+typecheck   fail    115ms    exit 1
+audit       fail    385ms    1 critical
+secrets     fail    9ms      1 finding
+repo        pass    0ms
+
+not ready
+
+test
+  command: npm test
+  hint: a test failed. run the test command and fix the failing case.
+    location: '/workspace/examples/broken/test/fail.test.js:4:1'
+    failureType: 'testCodeFailure'
+    error: '2 == 3'
+    code: 'ERR_ASSERTION'
+    name: 'AssertionError'
+    expected: 3
+    actual: 2
+    operator: '=='
+    stack: |-
+      TestContext.<anonymous> (/workspace/examples/broken/test/fail.test.js:5:10)
+      Test.runInAsyncScope (node:async_hooks:214:14)
+      Test.run (node:internal/test_runner/test:1047:25)
+      Test.start (node:internal/test_runner/test:944:17)
+      startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+    ...
+  1..1
+  # tests 1
+  # suites 0
+  # pass 0
+  # fail 1
+  # cancelled 0
+  # skipped 0
+  # todo 0
+  # duration_ms 51.591601
+
+typecheck
+  command: npm run typecheck
+  hint: the typecheck failed. run the command and fix the reported errors.
+  > broken-example@0.0.0 typecheck
+  > node --check src/app.js
+
+  /workspace/examples/broken/src/app.js:2
+
+
+
+  SyntaxError: Unexpected end of input
+      at wrapSafe (node:internal/modules/cjs/loader:1713:18)
+      at checkSyntax (node:internal/main/check_syntax:78:3)
+
+  Node.js v22.24.0
+
+audit
+  command: npm audit --json
+  hint: dependencies have advisories at or above the threshold. upgrade the packages named above.
+  minimist  critical
+
+secrets
+  command: shipcheck --only secrets
+  hint: a credential-like string is in the tree. remove it or load it from the environment.
+  config.js:2  github token  ghp_...aa
+```
+
+The html report from that run:
+
+![html report for the broken example](docs/report.png)
