@@ -1,0 +1,7 @@
+{
+  "name": "run-fail",
+  "scripts": {
+    "build": "node -e \"console.log('built')\"",
+    "test": "node -e \"console.error('expected 1 got 0'); process.exit(1)\""
+  }
+}
