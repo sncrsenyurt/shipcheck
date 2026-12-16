@@ -50,6 +50,75 @@ export function formatDuration(ms: number): string {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
+export function formatHtml(report: ShipReport): string {
+  const tone = report.verdict === "ready" ? "ready" : report.verdict === "ready with warnings" ? "warnings" : "blocked";
+  const rows = report.results
+    .map(
+      (result) => `<tr>
+        <td>${esc(result.check)}</td>
+        <td class="${esc(result.status)}">${esc(result.status)}</td>
+        <td>${esc(formatDuration(result.durationMs))}</td>
+        <td>${esc(result.detail)}</td>
+      </tr>`,
+    )
+    .join("\n");
+  const notes = report.results
+    .filter((result) => result.status === "fail" || result.status === "warn")
+    .map((result) => {
+      const command = result.command ? `<p>command: ${esc(result.command)}</p>` : "";
+      const hint = result.hint ? `<p>${esc(result.hint)}</p>` : "";
+      const excerpt = result.excerpt ? `<pre>${esc(result.excerpt)}</pre>` : "";
+      return `<section><h2>${esc(result.check)}</h2>${command}${hint}${excerpt}</section>`;
+    })
+    .join("\n");
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>shipcheck ${esc(report.verdict)}</title>
+<style>
+body { font: 15px/1.45 ui-sans-serif, system-ui, sans-serif; margin: 32px; color: #222; background: #f4f2ec; }
+h1 { font-size: 22px; margin: 0 0 8px; }
+.meta { color: #555; margin-bottom: 12px; }
+.verdict { display: inline-block; padding: 4px 10px; font-weight: 650; }
+.ready { background: #d9efe0; color: #145c32; }
+.warnings { background: #f8e7c3; color: #6d4b00; }
+.blocked { background: #f4d4d4; color: #8d1d1d; }
+table { border-collapse: collapse; width: 100%; background: #fff; margin: 16px 0 20px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e6e1d6; }
+th { font-size: 12px; color: #666; }
+.pass { color: #1d6b3a; }
+.fail { color: #9d1c1c; }
+.warn { color: #8a5a00; }
+.skip { color: #666; }
+section { background: #fff; padding: 12px 14px; margin: 12px 0; }
+pre { white-space: pre-wrap; font: 13px/1.4 ui-monospace, monospace; margin: 8px 0 0; }
+</style>
+</head>
+<body>
+<h1>shipcheck</h1>
+<p class="meta">${esc(report.project.root)} · ${esc(report.project.kind)} · ${esc(report.project.packageManager ?? "unknown")}</p>
+<p class="verdict ${tone}">${esc(report.verdict)}</p>
+<table>
+<thead><tr><th>check</th><th>status</th><th>time</th><th>detail</th></tr></thead>
+<tbody>
+${rows}
+</tbody>
+</table>
+${notes}
+</body>
+</html>
+`;
+}
+
+function esc(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function jsonCheck(result: CheckResult) {
   return {
     check: result.check,

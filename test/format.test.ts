@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatJson, formatText } from "../src/format.js";
+import { formatHtml, formatJson, formatText } from "../src/format.js";
 import type { CheckResult } from "../src/result.js";
 import type { ShipReport } from "../src/run-all.js";
 
@@ -76,5 +76,33 @@ describe("formatJson", () => {
     expect(body.checks[0].command).toBe("npm test");
     expect(body.checks[0].hint).toBe("fix the test");
     expect(body.project.packageManager).toBe("npm");
+  });
+});
+
+describe("formatHtml", () => {
+  it("escapes text and stays self contained", () => {
+    const html = formatHtml(
+      report(
+        [
+          check({
+            check: "test",
+            status: "fail",
+            detail: "exit 1",
+            excerpt: "<script>alert(1)</script>",
+            hint: "fix & rerun",
+          }),
+        ],
+        "not ready",
+        2,
+      ),
+    );
+    expect(html).toContain("<style>");
+    expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+    expect(html).toContain("fix &amp; rerun");
+    expect(html).not.toContain("<script");
+    expect(html).not.toContain("http://");
+    expect(html).not.toContain("https://");
+    expect(html).toContain("command: npm test");
+    expect(html).toContain("not ready");
   });
 });
