@@ -78,8 +78,8 @@ function killTree(pid: number | undefined) {
 function tail(raw: string): string {
   const text = raw.trim();
   if (!text) return "";
-  const lines = text.split("\n").slice(-12);
+  const lines = text.split("\n").slice(-24);
   let excerpt = lines.join("\n");
-  if (excerpt.length > 600) excerpt = excerpt.slice(-600);
+  if (excerpt.length > 1200) excerpt = excerpt.slice(-1200);
   return excerpt;
 }

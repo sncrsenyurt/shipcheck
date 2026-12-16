@@ -112,6 +112,8 @@ export async function runAudit(project: Project, timeoutMs: number, failOn: Seve
   }
 
   const counts = parseAuditCounts(ran.output);
+  const summary = summarizeAudit(ran.output);
+  const shown = maskText(summary || excerpt);
   const total = counts.low + counts.moderate + counts.high + counts.critical;
   if (total === 0 && ran.exitCode !== 0) {
     return {
@@ -120,7 +122,7 @@ export async function runAudit(project: Project, timeoutMs: number, failOn: Seve
       durationMs: ran.durationMs,
       exitCode: ran.exitCode,
       command: tool.command,
-      excerpt,
+      excerpt: shown,
       hint: hintFor("audit", false),
       detail: ran.exitCode === null ? "could not run" : `exit ${ran.exitCode}`,
     };
@@ -133,10 +135,33 @@ export async function runAudit(project: Project, timeoutMs: number, failOn: Seve
     durationMs: ran.durationMs,
     exitCode: ran.exitCode,
     command: tool.command,
-    excerpt: judged === "pass" ? "" : excerpt,
+    excerpt: judged === "pass" ? "" : shown,
     hint: judged === "pass" ? null : hintFor("audit", false),
     detail: judged === "pass" ? "" : formatCounts(counts),
   };
+}
+
+export function summarizeAudit(raw: string): string {
+  const lines: string[] = [];
+  const whole = parseObject(raw.trim());
+  if (whole) {
+    const vulns = whole.vulnerabilities;
+    if (vulns && typeof vulns === "object" && !Array.isArray(vulns)) {
+      for (const [name, info] of Object.entries(vulns)) {
+        if (!info || typeof info !== "object") continue;
+        const severity = (info as { severity?: string }).severity;
+        if (!severity) continue;
+        lines.push(`${name}  ${severity}`);
+      }
+    }
+  }
+  if (lines.length > 0) return lines.slice(0, 12).join("\n");
+  for (const line of raw.split("\n")) {
+    const obj = parseObject(line.trim());
+    const advisory = (obj?.data as { advisory?: { module_name?: string; severity?: string } } | undefined)?.advisory;
+    if (advisory?.module_name && advisory.severity) lines.push(`${advisory.module_name}  ${advisory.severity}`);
+  }
+  return lines.slice(0, 12).join("\n");
 }
 
 function parseObject(text: string): Record<string, unknown> | null {

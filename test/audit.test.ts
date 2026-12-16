@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCounts, judgeAudit, parseAuditCounts, runAudit } from "../src/audit.js";
+import { formatCounts, judgeAudit, parseAuditCounts, runAudit, summarizeAudit } from "../src/audit.js";
 import { detectProject } from "../src/detect.js";
 import { fixture } from "./paths.js";
 
@@ -19,6 +19,11 @@ describe("audit", () => {
     expect(parseAuditCounts(npmJson)).toEqual({ low: 1, moderate: 2, high: 0, critical: 1 });
     expect(parseAuditCounts(yarnLines)).toEqual({ low: 1, moderate: 0, high: 1, critical: 0 });
     expect(formatCounts(parseAuditCounts(npmJson))).toBe("1 critical, 2 moderate, 1 low");
+    const named = JSON.stringify({
+      vulnerabilities: { minimist: { severity: "critical" } },
+    });
+    expect(summarizeAudit(named)).toBe("minimist  critical");
+    expect(summarizeAudit(yarnLines)).toBe("leftpad  low\nminimist  high");
   });
 
   it("fails at the threshold and warns below it", () => {
