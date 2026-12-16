@@ -1,0 +1,65 @@
+name: shipcheck
+description: Check whether a project is ready to release
+inputs:
+  path:
+    description: Project directory
+    required: false
+    default: "."
+  config:
+    description: Config file path
+    required: false
+    default: ""
+  only:
+    description: Comma-separated checks to run
+    required: false
+    default: ""
+  skip:
+    description: Comma-separated checks to skip
+    required: false
+    default: ""
+  since:
+    description: Git ref for the secret scan
+    required: false
+    default: ""
+  html:
+    description: HTML report path
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: build shipcheck
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: npm ci && npm run build
+    - name: run shipcheck
+      shell: bash
+      env:
+        SHIP_PATH: ${{ inputs.path }}
+        SHIP_CONFIG: ${{ inputs.config }}
+        SHIP_ONLY: ${{ inputs.only }}
+        SHIP_SKIP: ${{ inputs.skip }}
+        SHIP_SINCE: ${{ inputs.since }}
+        SHIP_HTML: ${{ inputs.html }}
+      run: |
+        set -euo pipefail
+        cmd=(node "${{ github.action_path }}/dist/cli.js")
+        if [ -n "$SHIP_PATH" ]; then
+          cmd+=("$SHIP_PATH")
+        fi
+        if [ -n "$SHIP_CONFIG" ]; then
+          cmd+=(--config "$SHIP_CONFIG")
+        fi
+        if [ -n "$SHIP_ONLY" ]; then
+          cmd+=(--only "$SHIP_ONLY")
+        fi
+        if [ -n "$SHIP_SKIP" ]; then
+          cmd+=(--skip "$SHIP_SKIP")
+        fi
+        if [ -n "$SHIP_SINCE" ]; then
+          cmd+=(--since "$SHIP_SINCE")
+        fi
+        if [ -n "$SHIP_HTML" ]; then
+          cmd+=(--html "$SHIP_HTML")
+        fi
+        "${cmd[@]}"
